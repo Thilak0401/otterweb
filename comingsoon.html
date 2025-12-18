@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- Optimization: viewport-fit=cover for notch support -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Otter - Coming Soon</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    animation: {
+                        'pulse-slow': 'pulse 6s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'Arial', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Framer Motion -->
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            background-color: #FDFDFD;
+            -webkit-tap-highlight-color: transparent;
+            
+            /* Mobile WebView Optimization: App-like feel */
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            /* Prevent rubber-banding on body if desired, though scrolling is needed here */
+            overscroll-behavior-y: auto; 
+        }
+        ::selection {
+            background-color: #e2e8f0;
+        }
+        h1, h2, p, button {
+            text-rendering: optimizeLegibility;
+        }
+        /* 3D Perspective for rolling text */
+        .perspective-text {
+            perspective: 1000px;
+        }
+
+        /* Safe Area Utilities for Notches */
+        .pt-safe {
+            padding-top: env(safe-area-inset-top, 20px);
+        }
+        .pb-safe {
+            padding-bottom: env(safe-area-inset-bottom, 20px);
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        const { motion, AnimatePresence, useScroll, useTransform, useSpring, LayoutGroup } = window.Motion;
+
+        // --- Icons ---
+        const Bike = ({ size = 24, className = "", strokeWidth = 2, color="currentColor" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <circle cx="18.5" cy="17.5" r="3.5" />
+                <circle cx="5.5" cy="17.5" r="3.5" />
+                <circle cx="15" cy="5" r="1" />
+                <path d="M12 17.5V14l-3-3 4-3 2 3h2" />
+            </svg>
+        );
+
+        const Facebook = ({ size = 20, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
+            </svg>
+        );
+
+        const Instagram = ({ size = 20, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+            </svg>
+        );
+
+        const LinkedIn = ({ size = 20, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
+                <rect x="2" y="9" width="4" height="12"></rect>
+                <circle cx="4" cy="4" r="2"></circle>
+            </svg>
+        );
+
+        // --- Components ---
+        const FadeIn = ({ children, delay = 0, className = "" }) => (
+            <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-50px" }}
+                transition={{ duration: 0.6, delay, ease: "easeOut" }}
+                className={className}
+            >
+                {children}
+            </motion.div>
+        );
+
+        // --- Background Component ---
+        const DeliveryPathBackground = () => {
+            const { scrollYProgress } = useScroll();
+            const mainRoutePath = "M -100 300 C 200 100, 400 600, 600 400 S 1000 200, 1200 300";
+            
+            const scrollNumber = useTransform(scrollYProgress, [0, 1], [0, 100]);
+            const bikeSpring = useSpring(scrollNumber, { stiffness: 80, damping: 20, mass: 1 });
+            const trailSpring = useSpring(scrollNumber, { stiffness: 60, damping: 25, mass: 1.2 });
+
+            const bikeDistance = useTransform(bikeSpring, v => `${v}%`);
+            const trailDistance = useTransform(trailSpring, v => `${v}%`);
+
+            // Wheel Rotation mapped to distance (Scroll 0-100 -> Rotation 0-1080 deg)
+            const wheelRotate = useTransform(bikeSpring, [0, 100], [0, 1080]);
+
+            return (
+                <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+                    <svg className="w-full h-full" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice">
+                        <path
+                            d={mainRoutePath}
+                            fill="none"
+                            stroke="#CBD5E1" 
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                            strokeDasharray="12 18"
+                            className="opacity-70"
+                        />
+                        
+                        {/* === THE DELIVERY RIDER === */}
+                        <motion.g style={{ "--bike-offset": bikeDistance }}>
+                            <g style={{ offsetPath: `path('${mainRoutePath}')`, offsetDistance: "var(--bike-offset)", offsetRotate: "auto" }}>
+                                {/* Rider Container - Centered and scaled */}
+                                <g transform="translate(-24, -48) scale(1.5)">
+                                    
+                                    {/* Shadow (Stays flat on the "ground", does not bob) */}
+                                    <ellipse cx="24" cy="24" rx="10" ry="3" fill="#000" opacity="0.1" />
+                                    
+                                    {/* Animated Bike Group (Bobs up and down) */}
+                                    <motion.g
+                                        animate={{ y: [0, -1.5, 0] }}
+                                        transition={{ duration: 0.35, repeat: Infinity, ease: "easeInOut" }}
+                                    >
+                                        {/* Bike Construction */}
+                                        <g transform="translate(8, 0)" className="text-slate-700">
+                                            {/* Rear Wheel (Spins) */}
+                                            <motion.g style={{ rotate: wheelRotate, originX: "18.5px", originY: "17.5px" }}>
+                                                <circle cx="18.5" cy="17.5" r="3.5" fill="none" stroke="currentColor" strokeWidth="2" />
+                                                <path d="M18.5 14V21 M15 17.5H22" stroke="currentColor" strokeWidth="1" opacity="0.6" />
+                                            </motion.g>
+
+                                            {/* Front Wheel (Spins) */}
+                                            <motion.g style={{ rotate: wheelRotate, originX: "5.5px", originY: "17.5px" }}>
+                                                <circle cx="5.5" cy="17.5" r="3.5" fill="none" stroke="currentColor" strokeWidth="2" />
+                                                <path d="M5.5 14V21 M2 17.5H9" stroke="currentColor" strokeWidth="1" opacity="0.6" />
+                                            </motion.g>
+
+                                            {/* Frame & Body */}
+                                            <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                <circle cx="15" cy="5" r="1" fill="currentColor" stroke="none" /> {/* Head */}
+                                                <path d="M12 17.5V14l-3-3 4-3 2 3h2" /> {/* Body Frame */}
+                                            </g>
+                                        </g>
+                                        
+                                        {/* Delivery Box (Green) - Attached to bobbing group */}
+                                        <rect x="6" y="2" width="14" height="14" rx="3" fill="#10B981" />
+                                        <path d="M 6 8 L 20 8" stroke="#059669" strokeWidth="1" />
+                                        <rect x="11" y="6" width="4" height="4" rx="1" fill="#FFFFFF" opacity="0.5" />
+                                    </motion.g>
+                                </g>
+                            </g>
+                        </motion.g>
+                        
+                        {/* Ghost/Motion Trail */}
+                        <motion.g style={{ "--trail-offset": trailDistance }}>
+                            <circle r="4" fill="#10b981" opacity="0.3" style={{ offsetPath: `path('${mainRoutePath}')`, offsetDistance: "var(--trail-offset)", offsetRotate: "auto" }} />
+                        </motion.g>
+                    </svg>
+                </div>
+            );
+        };
+
+        // --- Main Application ---
+        function App() {
+            const [scrolled, setScrolled] = useState(false);
+            const [introComplete, setIntroComplete] = useState(false);
+
+            useEffect(() => {
+                const handleScroll = () => setScrolled(window.scrollY > 20); // Sensitivity tweak for mobile
+                window.addEventListener('scroll', handleScroll);
+                
+                // Timing for the intro sequence
+                const timer = setTimeout(() => {
+                    setIntroComplete(true);
+                }, 2200); 
+
+                return () => {
+                    window.removeEventListener('scroll', handleScroll);
+                    clearTimeout(timer);
+                };
+            }, []);
+
+            // Layout Transition Physics (Dot moving across screen)
+            const layoutTransition = { 
+                type: "spring", 
+                stiffness: 50, 
+                damping: 14, 
+                mass: 1 
+            };
+
+            // Badge Expansion Physics (White background shooting out)
+            const badgeExpandTransition = {
+                type: "spring",
+                stiffness: 120,
+                damping: 18,
+                delay: 0.1 
+            };
+
+            // 3D Rolling Text Variants
+            const rollContainer = {
+                visible: {
+                    transition: {
+                        staggerChildren: 0.06,
+                        delayChildren: 0.3
+                    }
+                }
+            };
+
+            const rollLetter = {
+                hidden: { y: "100%", rotateX: -90, opacity: 0 },
+                visible: { 
+                    y: 0, 
+                    rotateX: 0, 
+                    opacity: 1,
+                    transition: { 
+                        type: "spring", 
+                        stiffness: 100, 
+                        damping: 12 
+                    } 
+                }
+            };
+
+            return (
+                <div className="min-h-screen relative font-sans selection:bg-slate-200 overflow-x-hidden">
+                    <LayoutGroup>
+                        
+                        {/* --- STAGE 1: INTRO LOADING SCREEN --- */}
+                        <AnimatePresence>
+                            {!introComplete && (
+                                <>
+                                    {/* Background fades out */}
+                                    <motion.div 
+                                        className="fixed inset-0 z-40 bg-[#FDFDFD]"
+                                        initial={{ opacity: 1 }}
+                                        exit={{ opacity: 0 }}
+                                        transition={{ duration: 0.8, delay: 0.4 }}
+                                    />
+                                    
+                                    {/* Content Wrapper */}
+                                    <motion.div 
+                                        className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none"
+                                        exit={{ opacity: 0, transition: { duration: 0.1, delay: 1.2 } }}
+                                    >
+                                        <div className="flex items-baseline gap-2">
+                                            {/* Text "otter" - Will fly to Nav */}
+                                            {/* Responsive text size: 5xl for mobile, 8xl for desktop */}
+                                            <motion.span 
+                                                layoutId="otter-text"
+                                                initial={{ opacity: 0, y: 20 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                className="text-5xl md:text-8xl font-bold text-slate-900 tracking-tighter"
+                                                transition={{ duration: 0.8 }}
+                                            >
+                                                otter
+                                            </motion.span>
+                                            
+                                            {/* The Dot - Will fly to Hero Badge */}
+                                            <motion.div 
+                                                layoutId="green-dot"
+                                                initial={{ scale: 0 }}
+                                                animate={{ scale: 1 }}
+                                                className="w-5 h-5 md:w-6 md:h-6 bg-emerald-500 rounded-full mb-2 md:mb-4"
+                                                transition={{ duration: 0.8, delay: 0.2 }}
+                                            />
+                                        </div>
+                                    </motion.div>
+                                </>
+                            )}
+                        </AnimatePresence>
+
+                        <DeliveryPathBackground />
+
+                        {/* Navigation - With Safe Area Padding */}
+                        <nav className={`fixed top-0 w-full z-40 pt-safe transition-all duration-500 ${scrolled ? 'bg-white/70 backdrop-blur-md border-b border-white/20 pb-4' : 'pb-6 bg-transparent'}`}>
+                            <div className="max-w-6xl mx-auto px-6 flex justify-between items-center mt-4">
+                                <div className="h-16 flex items-center w-64">
+                                    {introComplete && (
+                                        <motion.button 
+                                            onClick={() => window.location.reload()}
+                                            className="font-bold tracking-tighter text-slate-900 flex items-baseline gap-1 hover:opacity-80 transition-opacity focus:outline-none -mt-2"
+                                            whileHover={{ scale: 1.05 }}
+                                        >
+                                            {/* Flying Text Landing - Responsive text size */}
+                                            <motion.span 
+                                                layoutId="otter-text"
+                                                className="text-5xl md:text-6xl"
+                                                transition={layoutTransition}
+                                            >
+                                                otter
+                                            </motion.span>
+                                            
+                                            {/* New Dot for Nav */}
+                                            <motion.div 
+                                                initial={{ scale: 0, opacity: 0 }}
+                                                animate={{ scale: 1, opacity: 1 }}
+                                                transition={{ delay: 0.8, duration: 0.4 }}
+                                                className="w-3 h-3 md:w-4 md:h-4 bg-emerald-500 rounded-full" 
+                                            />
+                                        </motion.button>
+                                    )}
+                                </div>
+                            </div>
+                        </nav>
+
+                        {/* 1. Hero Section - Adjusted Padding for Mobile */}
+                        <section className="relative z-10 pt-32 md:pt-40 pb-32 px-6 min-h-[80vh] flex flex-col justify-start">
+                            <div className="max-w-4xl mx-auto text-center w-full">
+                                
+                                <FadeIn delay={3.0}>
+                                    <p className="text-xl md:text-2xl text-slate-500 max-w-2xl mx-auto leading-relaxed mb-12">
+                                        A smarter way to reclaim your time is arriving soon. Designed to fit seamlessly into your routine, without friction or effort.
+                                    </p>
+                                </FadeIn>
+                                
+                                {/* --- THE HERO BADGE TRANSFORMATION --- */}
+                                <div className="flex justify-center mb-10 h-32 items-center relative perspective-text">
+                                    {introComplete && (
+                                        <motion.div 
+                                            className="relative flex items-center"
+                                            whileHover={{ scale: 1.05 }}
+                                            whileTap={{ scale: 0.98 }} // Add touch feedback
+                                        >
+                                            
+                                            {/* 1. The Container */}
+                                            <motion.div 
+                                                className="absolute left-0 top-0 bottom-0 bg-white/60 border-2 border-slate-200/50 backdrop-blur-xl shadow-xl rounded-full"
+                                                initial={{ width: "40px", opacity: 0 }} 
+                                                animate={{ width: "100%", opacity: 1 }} 
+                                                transition={badgeExpandTransition}
+                                                style={{ borderRadius: "9999px", originX: 0 }} 
+                                            />
+
+                                            {/* Adjusted padding for mobile */}
+                                            <div className="relative flex items-center gap-3 px-6 md:gap-4 md:px-8 py-4">
+                                                
+                                                {/* 2. The Dot */}
+                                                <motion.div 
+                                                    layoutId="green-dot"
+                                                    className="w-4 h-4 md:w-5 md:h-5 bg-emerald-500 rounded-full shrink-0 z-20 relative"
+                                                    transition={layoutTransition}
+                                                />
+
+                                                {/* 3. The 3D Rolling Text */}
+                                                <div className="overflow-hidden h-10 md:h-16 flex items-center">
+                                                    <motion.div 
+                                                        className="flex gap-2 z-10 text-2xl md:text-4xl font-bold text-slate-800 uppercase tracking-wider ml-1"
+                                                        variants={rollContainer}
+                                                        initial="hidden"
+                                                        animate="visible"
+                                                    >
+                                                        <div className="flex">
+                                                            {"Coming".split("").map((char, i) => (
+                                                                <motion.span 
+                                                                    key={`c-${i}`} 
+                                                                    variants={rollLetter}
+                                                                    className="inline-block origin-bottom"
+                                                                >
+                                                                    {char}
+                                                                </motion.span>
+                                                            ))}
+                                                        </div>
+                                                        <span className="w-1 md:w-2"></span>
+                                                        <div className="flex">
+                                                            {"Soon".split("").map((char, i) => (
+                                                                <motion.span 
+                                                                    key={`s-${i}`} 
+                                                                    variants={rollLetter}
+                                                                    className="inline-block origin-bottom"
+                                                                >
+                                                                    {char}
+                                                                </motion.span>
+                                                            ))}
+                                                        </div>
+                                                    </motion.div>
+                                                </div>
+                                            </div>
+                                        </motion.div>
+                                    )}
+                                </div>
+
+                                <FadeIn delay={3.5}>
+                                    <p className="mt-6 text-sm text-slate-400">Built for modern living. Crafted with care.</p>
+                                </FadeIn>
+                            </div>
+                        </section>
+
+                        {/* 5. How It Feels */}
+                        <section className="relative z-10 py-24 md:py-32 px-6">
+                            <div className="max-w-4xl mx-auto text-center">
+                                <FadeIn>
+                                    <h2 className="text-3xl md:text-5xl font-bold text-slate-900 mb-8">
+                                        Less managing. <br/>
+                                        <span className="font-serif italic font-normal text-slate-500">More living.</span>
+                                    </h2>
+                                    <div className="space-y-6 text-lg md:text-xl text-slate-600 font-light leading-relaxed max-w-2xl mx-auto">
+                                        <p>Imagine opening your phone and feeling relief instead of obligation.</p>
+                                        <p>Everything flows. Everything works.</p>
+                                        <p>You move through your day lighter — knowing the details are handled. This is what we’re building.</p>
+                                    </div>
+                                </FadeIn>
+                            </div>
+                        </section>
+
+                        {/* 8. Footer - With Safe Area Padding */}
+                        <footer className="relative z-10 py-12 pb-safe border-t border-slate-100">
+                            <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6">
+                                <motion.div 
+                                    className="flex items-baseline gap-0.5 text-2xl cursor-pointer"
+                                    whileHover={{ scale: 1.05 }}
+                                    whileTap={{ scale: 0.95 }}
+                                >
+                                    <span className="font-bold text-slate-700 tracking-tight">otter</span>
+                                    <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full" />
+                                </motion.div>
+                                
+                                {/* Social Icons - Larger touch targets */}
+                                <div className="flex items-center gap-8 text-slate-400">
+                                    <a href="#" className="hover:text-slate-900 transition-colors transform hover:scale-110 p-2"><Facebook /></a>
+                                    <a href="https://www.instagram.com/otterindia" target="_blank" rel="noopener noreferrer" className="hover:text-slate-900 transition-colors transform hover:scale-110 p-2"><Instagram /></a>
+                                    <a href="#" className="hover:text-slate-900 transition-colors transform hover:scale-110 p-2"><LinkedIn /></a>
+                                </div>
+
+                                <div className="flex items-center gap-8 text-sm text-slate-500">
+                                    <span>© 2024 otter Inc.</span>
+                                    <a href="#" className="hover:text-slate-900 transition-colors p-2">Privacy</a>
+                                </div>
+                            </div>
+                        </footer>
+                    </LayoutGroup>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
